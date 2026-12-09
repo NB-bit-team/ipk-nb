@@ -32,6 +32,8 @@ async function api(request, env, url) {
   if (m === 'GET' && (r = p.match(/^\/api\/ipk\/(\d+)$/))) return ipkJson(env, Number(r[1]));
   if (m === 'GET' && (r = p.match(/^\/api\/ipk\/(\d+)\.txt$/))) return ipkTxt(env, Number(r[1]));
 
+  if (p.startsWith('/api/update/')) return updateApi(request, env, p, m);
+
   if (p.startsWith('/api/admin/')) {
     if (!authorized(request, env)) return json({ error: 'Немає доступу' }, 401);
     if (m === 'POST' && p === '/api/admin/import') return json(await importRecords(env, await request.json()));
@@ -269,6 +271,154 @@ async function listIds(env, params) {
   const to = params.get('to') || '9999-99-99';
   const r = await env.DB.prepare('SELECT id, drive_id, txt_drive_id FROM ipk WHERE reg_date BETWEEN ? AND ? ORDER BY id').bind(from, to).all();
   return { count: r.results.length, items: r.results };
+}
+
+// ---------- Оновлення зі сторінки реєстру ДПС ----------
+// Помічник (public/dps-helper.js) працює в браузері працівника на cabinet.tax.gov.ua
+// після того, як людина сама виконала пошук і пройшла капчу. Він надсилає сюди
+// метадані з результатів пошуку та файл ІПК, який сторінка ДПС віддає для завантаження.
+
+const DPS_ORIGIN = 'https://cabinet.tax.gov.ua';
+const FILE_MAGIC = [
+  [0xd0, 0xcf, 0x11, 0xe0], // DOC (OLE)
+  [0x50, 0x4b, 0x03, 0x04], // DOCX (ZIP)
+  [0x7b, 0x5c, 0x72, 0x74], // {\rt — RTF
+  [0x25, 0x50, 0x44, 0x46], // %PDF
+];
+
+function cors(res, request) {
+  const origin = request.headers.get('origin');
+  const h = new Headers(res.headers);
+  if (origin === DPS_ORIGIN) {
+    h.set('access-control-allow-origin', origin);
+    h.set('access-control-allow-methods', 'GET, POST, OPTIONS');
+    h.set('access-control-allow-headers', 'content-type');
+    h.set('access-control-max-age', '86400');
+    h.set('vary', 'origin');
+  }
+  return new Response(res.body, { status: res.status, headers: h });
+}
+
+async function updateApi(request, env, p, m) {
+  if (m === 'OPTIONS') return cors(new Response(null, { status: 204 }), request);
+  let res;
+  if (m === 'GET' && p === '/api/update/status') res = json(await updateStatus(env));
+  else if (m === 'POST' && p === '/api/update/check') res = json(await updateCheck(env, await request.json()));
+  else if (m === 'POST' && p === '/api/update/submit') {
+    const origin = request.headers.get('origin');
+    if (origin && origin !== DPS_ORIGIN) res = json({ error: 'Невідоме джерело' }, 403);
+    else res = await updateSubmit(env, await request.json());
+  } else res = json({ error: 'Не знайдено' }, 404);
+  return cors(res, request);
+}
+
+async function updateStatus(env) {
+  const [mx, kv] = await env.DB.batch([
+    env.DB.prepare('SELECT MAX(reg_date) AS max, COUNT(*) AS n FROM ipk'),
+    env.DB.prepare("SELECT k, v FROM kv WHERE k IN ('updated_at', 'last_dps_update', 'last_dps_count')"),
+  ]);
+  const kvs = Object.fromEntries(kv.results.map(r => [r.k, r.v]));
+  const max = mx.results[0].max;
+  // Пропонуємо шукати з запасом у 7 днів: ІПК інколи з'являються в реєстрі із запізненням
+  const from = new Date(Date.parse(max || '2026-12-01') - 7 * 864e5).toISOString().slice(0, 10);
+  return {
+    total: mx.results[0].n,
+    maxDate: max,
+    lastUpdate: kvs.last_dps_update || kvs.updated_at || null,
+    lastCount: kvs.last_dps_count ? Number(kvs.last_dps_count) : null,
+    suggestFrom: from,
+    driveReady: Boolean(env.APPS_SCRIPT_URL),
+  };
+}
+
+async function updateCheck(env, body) {
+  const ids = (body?.ids || []).map(Number).filter(n => Number.isInteger(n) && n > 0).slice(0, 2000);
+  if (!ids.length) return { missing: [] };
+  const have = new Set();
+  for (let i = 0; i < ids.length; i += 90) {
+    const part = ids.slice(i, i + 90);
+    const r = await env.DB.prepare(`SELECT id FROM ipk WHERE id IN (${part.map(() => '?').join(',')})`).bind(...part).all();
+    r.results.forEach(x => have.add(x.id));
+  }
+  return { missing: ids.filter(id => !have.has(id)).map(String), existing: have.size };
+}
+
+/** Дата з реєстру: «2026-12-04T00:00:00», «2026-12-04» або «04.12.2026» → «2026-12-04». */
+function isoDate(s) {
+  s = String(s || '');
+  let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+  m = s.match(/^(\d{2})\.(\d{2})\.(\d{4})/);
+  if (m) return `${m[3]}-${m[2]}-${m[1]}`;
+  if (/^\d{12,}$/.test(s)) return new Date(Number(s) + 3 * 3600e3).toISOString().slice(0, 10);
+  return null;
+}
+
+async function mapTopics(env, keyWord) {
+  // Назви тем самі можуть містити коми, тому шукаємо відомі назви в рядку (найдовші першими)
+  const norm = s => normalize(s).replace(/[^\p{L}\d]+/gu, ' ').trim();
+  let rest = ' ' + norm(keyWord) + ' ';
+  if (!rest.trim()) return [];
+  const all = (await env.DB.prepare('SELECT id, name FROM topic').all()).results
+    .sort((a, b) => b.name.length - a.name.length);
+  const found = [];
+  for (const t of all) {
+    const n = ' ' + norm(t.name) + ' ';
+    const at = rest.indexOf(n);
+    if (at >= 0) {
+      found.push({ id: t.id, name: t.name, at });
+      rest = rest.slice(0, at) + ' '.repeat(n.length - 1) + rest.slice(at + n.length - 1);
+    }
+  }
+  return found.sort((a, b) => a.at - b.at).map(({ id, name }) => ({ id, name }));
+}
+
+async function updateSubmit(env, body) {
+  const r = body?.record || {};
+  const id = Number(r.id);
+  const number = String(r.number || '').trim();
+  const date = isoDate(r.regDate ?? r.date);
+  if (!Number.isInteger(id) || id <= 0 || !/^\d+\s*\/\s*ІПК\//u.test(number) || !date) {
+    return json({ error: 'Некоректний запис', id: r.id }, 400);
+  }
+  const exists = await env.DB.prepare('SELECT drive_id FROM ipk WHERE id = ?').bind(id).first();
+  if (exists) return json({ ok: true, id: String(id), skipped: 'вже є в базі' });
+
+  const b64 = String(body.fileBase64 || '');
+  if (!b64 || b64.length > 15e6) return json({ error: 'Немає файлу ІПК', id: String(id) }, 400);
+  const head = Uint8Array.from(atob(b64.slice(0, 8)), c => c.charCodeAt(0));
+  if (!FILE_MAGIC.some(sig => sig.every((v, i) => head[i] === v))) return json({ error: 'Файл не схожий на документ ІПК', id: String(id) }, 400);
+  if (!env.APPS_SCRIPT_URL) return json({ error: 'Збереження на Диск ще не налаштоване', id: String(id) }, 503);
+
+  const numInt = numberInt(number);
+  const fname = String(body.fname || 'ipk.doc');
+  const ext = (fname.match(/\.(docx|doc|rtf|pdf)$/i)?.[1] || 'doc').toLowerCase();
+  const base = `${date}_IPK_${numInt ?? 'x'}_id${id}`;
+
+  // Apps Script: зберегти оригінал і TXT у папку «ІПК база», повернути текст
+  const res = await fetch(env.APPS_SCRIPT_URL, {
+    method: 'POST',
+    headers: { 'content-type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({ secret: env.APPS_SCRIPT_SECRET, action: 'save', base, ext, fileBase64: b64,
+      header: [`ІПК № ${number.replace(/\s*ІПК\s*$/u, '')} від ${date.split('-').reverse().join('.')}`,
+        `Орган: ${r.authorityName || '—'}`, `Тема: ${r.keyWord || '—'}`, `Статус: ${r.statusName || '—'}`,
+        `Джерело: Єдиний реєстр ІПК ДПС, ID ${id}`].join('\n') }),
+    redirect: 'follow',
+  });
+  let saved;
+  try { saved = await res.json(); } catch { saved = { error: `Apps Script відповів ${res.status}` }; }
+  if (!saved || saved.error || !saved.text) return json({ error: 'Не вдалося зберегти на Диск: ' + (saved?.error || 'немає тексту'), id: String(id) }, 502);
+
+  const topics = await mapTopics(env, r.keyWord);
+  const out = await importRecords(env, [{
+    id, number, registration_date: date, authority: r.authorityName || null, status: r.statusName || null,
+    court_case_number: r.courtCase || r.ncourt || null, registry_topics: topics, text: saved.text,
+    drive_id: saved.drive_id, txt_drive_id: saved.txt_drive_id, source_url: `${DPS_ORIGIN}/registers/ipk`,
+  }]);
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO kv (k, v) VALUES ('last_dps_update', datetime('now')) ON CONFLICT(k) DO UPDATE SET v = excluded.v"),
+  ]);
+  return json({ ok: true, id: String(id), imported: out.imported, drive_id: saved.drive_id, topics: topics.map(t => t.name) });
 }
 
 // ---------- Допоміжне ----------

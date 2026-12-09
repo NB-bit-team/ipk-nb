@@ -18,4 +18,9 @@ form input:focus{outline:none}
 form:focus-within{border-color:#b8a0d3;box-shadow:0 8px 28px #6b439524}
 dialog .tag{font-size:11px;display:inline-block}
 #snapshot{flex:1}
-@media(max-width:800px){.snapshot{align-items:flex-start}.snapshot i{margin-top:5px}.snapshot .hint{margin-left:14px}}
+@media(max-width:800px){.stale{margin:0 16px 14px}header .upd-link{margin-right:8px;font-size:12px}.snapshot{align-items:flex-start}.snapshot i{margin-top:5px}.snapshot .hint{margin-left:14px}}
+header .upd-link{margin-left:auto;margin-right:18px}
+header .upd-link+a{margin-left:0}
+.stale{display:block;max-width:1168px;margin:0 auto 18px;padding:14px 20px;border-radius:16px;background:#fff6dc;border:1px solid #f3d27a;color:var(--ink);text-decoration:none;font-size:14px}
+.stale span{color:var(--purple);font-weight:800;margin-left:6px}
+.stale[hidden]{display:none}

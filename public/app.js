@@ -146,6 +146,11 @@ async function init() {
     label.append(n);
     $('topic').append(label);
   }
+  const days = meta.maxDate ? Math.floor((Date.now() - Date.parse(meta.maxDate)) / 864e5) : 99;
+  if (days > 7) {
+    $('stale').innerHTML = `<b>База давно не оновлювалась:</b> останні ІПК від ${ua(meta.maxDate)}. <span>Оновити за 2 хвилини →</span>`;
+    $('stale').hidden = false;
+  }
   readState();
   await run();
   const m = location.hash.match(/ipk=(\d+)/);

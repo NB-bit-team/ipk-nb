@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>IPK-NB · Оновити базу</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23674396'/%3E%3Ctext x='16' y='22' font-family='Arial' font-weight='800' font-size='14' fill='%23ffc544' text-anchor='middle'%3ENB%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+<style>
+  .upd{max-width:860px;margin:0 auto}
+  .upd .hero{padding:44px 48px}
+  .upd h1{font-size:44px}
+  .state{display:flex;gap:14px;flex-wrap:wrap;margin-top:22px}
+  .state div{background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px 18px;min-width:180px}
+  .state small{display:block;color:var(--muted);font-size:12px;margin-bottom:3px}
+  .state b{font-size:20px}
+  .steps{list-style:none;padding:0;margin:28px 0 0;counter-reset:s}
+  .steps li{counter-increment:s;background:#fff;border:1px solid var(--line);border-radius:20px;padding:22px 24px 22px 78px;margin-bottom:14px;position:relative;line-height:1.6}
+  .steps li:before{content:counter(s);position:absolute;left:24px;top:20px;width:36px;height:36px;border-radius:50%;background:var(--purple);color:var(--yellow);font-weight:800;display:flex;align-items:center;justify-content:center}
+  .steps h3{margin:0 0 6px;font-size:18px}
+  .steps p{margin:0;color:var(--muted)}
+  .bm{display:inline-flex;align-items:center;gap:8px;margin:12px 0 4px;background:var(--yellow);color:var(--ink);font-weight:800;padding:12px 18px;border-radius:14px;text-decoration:none;cursor:grab;box-shadow:0 6px 18px #ffc54455}
+  .bm:active{cursor:grabbing}
+  kbd{background:#f1edf6;border:1px solid #ddd3e8;border-radius:6px;padding:1px 6px;font-size:13px}
+  .faq{margin:34px 0 10px}
+  .faq details{background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px 18px;margin-bottom:10px}
+  .faq summary{cursor:pointer;font-weight:700}
+  .faq p{color:var(--muted);margin:10px 0 0}
+  @media(max-width:800px){.upd .hero{padding:30px 24px}.upd h1{font-size:32px}.steps li{padding:70px 20px 20px}}
+</style>
+</head>
+<body>
+<header>
+  <a class="brand" href="./"><b>NB</b><span>IPK-NB</span></a>
+  <span class="header-tag">Оновлення бази</span>
+  <a href="./">← До пошуку</a>
+</header>
+<main class="upd">
+  <section class="hero">
+    <span class="eyebrow">ОНОВЛЕННЯ БАЗИ ІПК</span>
+    <h1>Додати нові ІПК<br><em>з реєстру ДПС</em></h1>
+    <p>Займає 1–2 хвилини. Оновити може будь-хто з колег — достатньо раз на тиждень.</p>
+    <div class="state">
+      <div><small>Останні ІПК у базі</small><b id="s-max">…</b></div>
+      <div><small>Остання перевірка реєстру</small><b id="s-last">…</b></div>
+      <div><small>Усього в базі</small><b id="s-total">…</b></div>
+    </div>
+  </section>
+
+  <ol class="steps">
+    <li>
+      <h3>Один раз: додайте кнопку в браузер</h3>
+      <p>Перетягніть жовту кнопку мишкою на панель закладок угорі браузера.</p>
+      <a class="bm" id="bookmarklet" href="#" title="Перетягніть на панель закладок">⬆ ІПК → база</a>
+      <p>Не бачите панелі закладок? Натисніть <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> (на Mac — <kbd>⌘</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd>).</p>
+    </li>
+    <li>
+      <h3>Відкрийте реєстр ІПК ДПС і натисніть кнопку «ІПК → база»</h3>
+      <p><a href="https://cabinet.tax.gov.ua/registers/ipk" target="_blank" rel="noopener">cabinet.tax.gov.ua/registers/ipk ↗</a> — праворуч з'явиться панель помічника.</p>
+    </li>
+    <li>
+      <h3>Вкажіть дати й натисніть «Пошук»</h3>
+      <p>Дати підкаже панель: <b id="s-range">від останніх ІПК у базі (з запасом у тиждень) по сьогодні</b>. Капчу, якщо з'явиться, пройдіть як зазвичай.</p>
+    </li>
+    <li>
+      <h3>Натисніть «Зберегти» на панелі</h3>
+      <p>Нові ІПК потраплять у пошук, а оригінал Word і TXT — у папку «ІПК база» на Диску. Ті, що вже є, пропускаються.</p>
+    </li>
+  </ol>
+
+  <section class="faq">
+    <details><summary>Чому не можна оновлювати повністю автоматично?</summary>
+      <p>Пошук у реєстрі ДПС захищено капчею — ДПС дозволяє шукати лише людям. Тому крок «Пошук» робить людина, а все інше — помічник.</p></details>
+    <details><summary>Що як я пропущу тиждень чи два?</summary>
+      <p>Нічого страшного: просто вкажіть ширший період. Помічник сам відбере ті ІПК, яких ще немає в базі.</p></details>
+    <details><summary>Кнопка не перетягується</summary>
+      <p>Клацніть по кнопці правою кнопкою мишки → «Додати в закладки» / «Bookmark link». Або створіть закладку вручну й вставте в поле адреси текст, який скопіюється кнопкою нижче.</p>
+      <p><button type="button" id="copy-bm" class="more" style="margin-top:8px">Скопіювати код кнопки</button></p></details>
+  </section>
+</main>
+<footer>IPK-NB · Оновлення бази <span>Джерело — Єдиний реєстр індивідуальних податкових консультацій ДПС.</span></footer>
+<script>
+  const code = `javascript:(function(){var s=document.createElement('script');s.src='${location.origin}/dps-helper.js?v='+Date.now();document.body.appendChild(s);})();`;
+  const bm = document.getElementById('bookmarklet');
+  bm.href = code;
+  bm.addEventListener('click', e => { e.preventDefault(); alert('Цю кнопку треба не натискати, а перетягнути на панель закладок браузера.'); });
+  document.getElementById('copy-bm').onclick = async e => {
+    try { await navigator.clipboard.writeText(code); e.target.textContent = 'Скопійовано ✓'; } catch { prompt('Скопіюйте:', code); }
+  };
+  const ua = d => d ? String(d).slice(0, 10).split('-').reverse().join('.') : '—';
+  fetch('/api/update/status').then(r => r.json()).then(s => {
+    document.getElementById('s-max').textContent = ua(s.maxDate);
+    document.getElementById('s-last').textContent = ua(s.lastUpdate);
+    document.getElementById('s-total').textContent = Number(s.total).toLocaleString('uk-UA');
+    document.getElementById('s-range').textContent = `з ${ua(s.suggestFrom)} по сьогодні`;
+  });
+</script>
+</body>
+</html>
