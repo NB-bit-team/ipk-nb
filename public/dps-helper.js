@@ -74,7 +74,12 @@
     const step2 = !st.req ? '' : haveAll && st.missing ? 'ok' : 'now';
     html += `<div class="step ${step2}"><div class="n">2</div><div>`;
     if (!st.req) html += `Чекаю результатів пошуку…`;
-    else if (!haveAll) html += `Отримано ${got} з ${st.total ?? '…'} результатів…<div class="muted">Якщо зупинилось — перегорніть сторінки результатів у реєстрі вручну.</div>`;
+    else if (!haveAll) {
+      const left = [];
+      for (let p = 0; p < (st.totalPages || 0); p++) if (!st.pages.has(p)) left.push(p + 1);
+      html += `Отримано ${got} з ${st.total ?? '…'} результатів.`;
+      if (left.length) html += `<div style="margin-top:6px"><b>Унизу таблиці реєстру відкрийте сторінк${left.length > 1 ? 'и' : 'у'} ${left.join(', ')}</b> — я зберу їх автоматично.</div>`;
+    }
     else if (!st.missing) html += `Знайдено ${got}. Перевіряю, яких ще немає в базі…`;
     else html += `Знайдено <b>${got}</b>, з них нових: <span class="big">${st.missing.length}</span>`;
     html += `</div></div>`;
