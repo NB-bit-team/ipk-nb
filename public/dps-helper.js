@@ -21,7 +21,10 @@
   }
 
   // ---------- стан ----------
-  const st = { status: null, req: null, pages: new Map(), total: null, totalPages: null, items: new Map(), missing: null, busy: false, done: 0, errors: [], added: 0, skipped: 0 };
+  // Реєстр ДПС віддає не більше 100 ІПК за один пошук, а кожен пошук — з новою капчею.
+  // Тому збираємо результати кількох пошуків (за коротші періоди) в одну вибірку.
+  const PAGE_MAX = 100;
+  const st = { status: null, searches: [], items: new Map(), missing: null, checking: false, busy: false, done: 0, errors: [], added: 0, skipped: 0, saved: new Set() };
 
   // ---------- панель ----------
   const css = `
@@ -60,28 +63,29 @@
   function render() {
     const s = st.status;
     const got = st.items.size;
-    const haveAll = st.total != null && (got >= st.total || (st.totalPages != null && st.pages.size >= st.totalPages));
+    const last = st.searches[st.searches.length - 1];
     let html = `<div class="h"><b>NB</b><span>Оновлення бази ІПК</span><button class="x" title="Закрити">✕</button></div><div class="c">`;
     html += s
       ? `<p class="muted" style="margin:0 0 12px">У базі сайту ${Number(s.total).toLocaleString('uk-UA')} ІПК, останні — від <b>${ua(s.maxDate)}</b>.</p>`
       : `<p class="muted" style="margin:0 0 12px">Підключаюся до сайту IPK-NB…</p>`;
 
-    const step1 = st.req ? 'ok' : 'now';
-    html += `<div class="step ${step1}"><div class="n">1</div><div>У формі реєстру вкажіть дати реєстрації
+    html += `<div class="step ${st.searches.length ? 'ok' : 'now'}"><div class="n">1</div><div>У формі реєстру вкажіть дати реєстрації
       ${s ? `з <code>${ua(s.suggestFrom)}</code> по <code>${ua(today)}</code>` : ''} і натисніть <b>«Пошук»</b>.
-      <div class="muted">Капчу, якщо з'явиться, пройдіть як зазвичай. Статус — «Усі».</div></div></div>`;
+      <div class="muted">Капчу, якщо з'явиться, пройдіть як зазвичай.</div></div></div>`;
 
-    const step2 = !st.req ? '' : haveAll && st.missing ? 'ok' : 'now';
-    html += `<div class="step ${step2}"><div class="n">2</div><div>`;
-    if (!st.req) html += `Чекаю результатів пошуку…`;
-    else if (!haveAll) {
-      const left = [];
-      for (let p = 0; p < (st.totalPages || 0); p++) if (!st.pages.has(p)) left.push(p + 1);
-      html += `Отримано ${got} з ${st.total ?? '…'} результатів.`;
-      if (left.length) html += `<div style="margin-top:6px"><b>Унизу таблиці реєстру відкрийте сторінк${left.length > 1 ? 'и' : 'у'} ${left.join(', ')}</b> — я зберу їх автоматично.</div>`;
+    html += `<div class="step ${!st.searches.length ? '' : last.full ? 'ok' : 'now'}"><div class="n">2</div><div>`;
+    if (!st.searches.length) html += `Чекаю результатів пошуку…`;
+    else {
+      html += st.searches.map(x => `<div>${ua(x.from)}–${ua(x.to)}: ${x.full ? `<b>${x.total}</b> ✓` : covered(x) ? `зібрано частинами ✓` : `<b>${x.got} з ${x.total}</b>`}</div>`).join('');
+      if (!last.full && !covered(last)) {
+        const [a, b] = splitRange(last.from, last.to);
+        html += `<div style="margin-top:8px;padding:8px 10px;background:#fff6dc;border-radius:10px">ДПС показує не більше 100 ІПК за пошук.
+          <b>Шукайте частинами</b>, наприклад <code>${ua(a[0])}–${ua(a[1])}</code>, потім <code>${ua(b[0])}–${ua(b[1])}</code>. Я все зберу разом.</div>`;
+      } else if (st.searches.some(x => !x.full && !covered(x))) {
+        html += `<div class="muted" style="margin-top:6px">Якщо якийсь період ще неповний — пошукайте його частинами.</div>`;
+      }
+      html += `<div class="muted" style="margin-top:6px">Усього зібрано: ${got}${st.checking ? ' · перевіряю…' : ''}</div>`;
     }
-    else if (!st.missing) html += `Знайдено ${got}. Перевіряю, яких ще немає в базі…`;
-    else html += `Знайдено <b>${got}</b>, з них нових: <span class="big">${st.missing.length}</span>`;
     html += `</div></div>`;
 
     if (st.missing) {
@@ -114,26 +118,37 @@
   });
 
   // ---------- перехоплення відповіді на пошук ----------
-  function onList(url, body, headers, data) {
+  function onList(url, body, data) {
     const list = Array.isArray(data) ? data : (data && (data.content || data.data || data.items || data.rows)) || [];
-    const total = Array.isArray(data) ? list.length : (data.totalElements ?? data.total ?? data.count ?? list.length);
-    const u = new URL(url, location.href);
-    const page = Number(u.searchParams.get('page') || 0);
-    if (!st.req || JSON.stringify(stripPage(body)) !== JSON.stringify(stripPage(st.req.body))) {
-      // новий пошук
-      st.req = { url: u.href, body, headers };
-      st.pages.clear(); st.items.clear(); st.missing = null; st.done = 0; st.errors = []; st.added = 0; st.skipped = 0;
-    }
-    st.total = Number(total);
-    st.totalPages = data && data.totalPages != null ? Number(data.totalPages) : Math.ceil(st.total / Math.max(1, list.length || 1));
-    st.pages.set(page, true);
+    const total = Number(Array.isArray(data) ? list.length : (data.totalElements ?? data.total ?? list.length));
+    let q = {};
+    try { q = typeof body === 'string' ? JSON.parse(body) : body || {}; } catch (e) { /* */ }
+    const from = String(q.fromDate || '').slice(0, 10) || (st.status && st.status.suggestFrom) || '';
+    const to = String(q.toDate || '').slice(0, 10) || today;
     for (const it of list) if (it && it.id != null) st.items.set(String(it.id), it);
+    const prev = st.searches.findIndex(x => x.from === from && x.to === to);
+    const rec = { from, to, total, got: Math.min(total, list.length), full: list.length >= total || list.length < PAGE_MAX && list.length >= total };
+    rec.full = rec.got >= total;
+    if (prev >= 0) st.searches[prev] = rec; else st.searches.push(rec);
     render();
-    fetchRest();
+    check();
   }
 
-  function stripPage(body) {
-    try { const b = typeof body === 'string' ? JSON.parse(body) : { ...(body || {}) }; delete b.captcha; return b; } catch { return body; }
+  /** Чи весь період неповного пошуку покрито повними пошуками за коротші періоди. */
+  function covered(x) {
+    const full = st.searches.filter(y => y.full);
+    for (let d = Date.parse(x.from); d <= Date.parse(x.to); d += 864e5) {
+      const day = new Date(d).toISOString().slice(0, 10);
+      if (!full.some(y => y.from <= day && day <= y.to)) return false;
+    }
+    return true;
+  }
+
+  function splitRange(from, to) {
+    const a = Date.parse(from), b = Date.parse(to || today);
+    const mid = new Date(a + Math.floor((b - a) / 864e5 / 2) * 864e5);
+    const d = x => x.toISOString().slice(0, 10);
+    return [[from, d(mid)], [d(new Date(mid.getTime() + 864e5)), to]];
   }
 
   const XO = XMLHttpRequest.prototype.open, XS = XMLHttpRequest.prototype.send, XH = XMLHttpRequest.prototype.setRequestHeader;
@@ -145,7 +160,7 @@
       this.addEventListener('load', () => {
         try {
           const data = typeof this.response === 'object' && this.response ? this.response : JSON.parse(this.responseText);
-          if (this.status === 200) onList(info.url, body, info.headers, data);
+          if (this.status === 200) onList(info.url, body, data);
         } catch (e) { /* не JSON — ігноруємо */ }
       });
     }
@@ -156,44 +171,27 @@
     const res = await F.apply(this, arguments);
     try {
       const url = typeof input === 'string' ? input : input.url;
-      if (LIST_RE.test(url) && res.ok && !(init && init.__ipknb)) res.clone().json().then(d => onList(url, init && init.body, init && init.headers, d)).catch(() => {});
+      if (LIST_RE.test(url) && res.ok) res.clone().json().then(d => onList(url, init && init.body, d)).catch(() => {});
     } catch (e) { /* */ }
     return res;
   };
 
-  // Інші сторінки результатів запитуємо так само, як це робить пагінація реєстру
-  let fetchingRest = false;
-  async function fetchRest() {
-    if (fetchingRest || !st.req) return;
-    fetchingRest = true;
-    try {
-      for (let p = 0; p < (st.totalPages || 0); p++) {
-        if (st.pages.has(p)) continue;
-        const u = new URL(st.req.url);
-        u.searchParams.set('page', String(p));
-        const r = await F(u.href, { method: 'POST', headers: { 'Content-Type': 'application/json', ...st.req.headers }, body: st.req.body, credentials: 'include', __ipknb: true });
-        if (!r.ok) break;
-        const d = await r.json();
-        const list = Array.isArray(d) ? d : d.content || d.data || d.items || [];
-        st.pages.set(p, true);
-        for (const it of list) if (it && it.id != null) st.items.set(String(it.id), it);
-        render();
-        await sleep(400);
-      }
-    } catch (e) { /* користувач може перегорнути сторінки вручну */ }
-    fetchingRest = false;
-    if (st.items.size && (st.items.size >= st.total || st.pages.size >= st.totalPages)) check();
-  }
-
   async function check() {
-    if (st.missing) return;
+    if (st.busy) return;
+    st.checking = true;
+    render();
     try {
-      const r = await F(SITE + '/api/update/check', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ids: [...st.items.keys()] }) });
+      const ids = [...st.items.keys()].filter(id => !st.saved.has(id));
+      const r = await F(SITE + '/api/update/check', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ids }) });
       const d = await r.json();
-      st.missing = d.missing || [];
+      const missing = (d.missing || []).filter(id => !st.saved.has(id));
+      if (!st.busy && (!st.missing || missing.join() !== st.missing.join())) { st.done = 0; st.errors = []; }
+      st.missing = missing;
+      st.fatal = null;
     } catch (e) {
       st.fatal = 'Не вдалося зв\'язатися з сайтом IPK-NB. Перевірте інтернет і спробуйте ще раз.';
     }
+    st.checking = false;
     render();
   }
 
@@ -204,7 +202,7 @@
     if (!retry) { st.done = 0; st.added = 0; st.skipped = 0; st.errors = []; }
     render();
     const queue = [...ids];
-    const base = st.req.url.replace(/\/list.*$/, '');
+    const base = 'https://cabinet.tax.gov.ua/ws/api/public/registers/ipk';
     async function worker() {
       while (queue.length) {
         const id = queue.shift();
@@ -224,6 +222,7 @@
           }
           if (!res.ok || d.error) throw new Error(d.error || `Сайт відповів ${res.status}`);
           if (d.skipped) st.skipped++; else st.added++;
+          st.saved.add(id);
         } catch (e) {
           st.errors.push({ id, msg: `ІПК № ${it && it.number || id}: ${e.message || e}` });
         }
