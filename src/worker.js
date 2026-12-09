@@ -282,6 +282,7 @@ function json(data, status = 200, maxAge = 0) {
     status,
     headers: {
       'content-type': 'application/json; charset=utf-8',
+      'x-robots-tag': 'noindex',
       'cache-control': maxAge ? `private, max-age=${maxAge}` : 'no-store',
     },
   });
