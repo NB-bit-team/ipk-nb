@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>IPK-NB · Пошук ІПК</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23674396'/%3E%3Ctext x='16' y='22' font-family='Arial' font-weight='800' font-size='14' fill='%23ffc544' text-anchor='middle'%3ENB%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <a class="brand" href="./"><b>NB</b><span>IPK-NB</span></a>
+  <span class="header-tag">Інструменти для бухгалтера</span>
+  <a href="https://nashabuhgalteria.com/" target="_blank" rel="noopener">Наш сайт ↗</a>
+</header>
+<main>
+  <section class="hero">
+    <span class="eyebrow">БАЗА ПОДАТКОВИХ КОНСУЛЬТАЦІЙ</span>
+    <h1>Пошук індивідуальних<br><em>податкових консультацій</em></h1>
+    <p>Шукайте в повних текстах індивідуальних податкових консультацій ДПС.</p>
+    <form id="search">
+      <label class="sr" for="query">Тема, ключові слова або номер ІПК</label>
+      <input id="query" placeholder="Тема, ключові слова або номер ІПК" autocomplete="off" maxlength="300">
+      <button>Знайти ІПК <span>↗</span></button>
+    </form>
+    <div class="examples">Приклади пошукових запитів:
+      <button type="button" data-query="дивіденди">Дивіденди</button>
+      <button type="button" data-query="ПДВ">ПДВ</button>
+      <button type="button" data-query="тепловізори">Тепловізори</button>
+    </div>
+    <div class="snapshot"><i></i> <span id="snapshot">Завантажуємо базу…</span> <span class="hint">Пошук за словами та їх початками</span></div>
+  </section>
+
+  <section class="workspace">
+    <aside>
+      <div class="filter-title"><h2>Уточнити пошук</h2><button type="button" id="reset">Скинути</button></div>
+      <label>Дата від<input type="date" id="from"></label>
+      <label>Дата до<input type="date" id="to"></label>
+      <label>Орган ДПС<select id="authority"><option value="">Усі органи</option></select></label>
+      <div class="topic-filter">
+        <span>Категорії ДПС</span>
+        <details id="topic-box"><summary id="topic-summary">Усі теми</summary><div id="topic"></div></details>
+        <small>Можна обрати кілька тем — знайдемо ІПК з будь-якою з них</small>
+      </div>
+      <label>Статус<select id="status"><option value="">Усі</option><option value="active">Діючі</option><option value="cancelled">Анульовані</option></select></label>
+      <div class="note">Повний текст — для пошуку.<br>Оригінал — для перевірки деталей і форматування.</div>
+      <a class="folder" id="folder" href="https://drive.google.com/drive/folders/1dPw1CgnDIJBsqMbGN4EGfpyF4VRDOgOI" target="_blank" rel="noopener">Папка оригіналів ↗</a>
+    </aside>
+
+    <div class="results">
+      <div class="results-bar">
+        <div><h2 id="count">Завантажуємо…</h2><p id="context">Консультації з відкритого реєстру ДПС</p></div>
+        <label class="sort">Порядок<select id="sort"><option value="date">Спочатку нові</option><option value="relevance">За відповідністю</option></select></label>
+      </div>
+      <div id="cards" aria-live="polite"></div>
+      <button type="button" id="more" class="more" hidden>Показати ще</button>
+    </div>
+  </section>
+</main>
+
+<footer>IPK-NB · Пошук ІПК <span>ІПК має індивідуальний характер. Звіряйте висновки з обставинами своєї ситуації. Консультації з відкритого реєстру ДПС.</span></footer>
+
+<dialog id="reader">
+  <div class="reader-top"><span>ПОВНИЙ ТЕКСТ ІПК</span><button type="button" id="close" aria-label="Закрити консультацію">✕</button></div>
+  <h2 id="reader-title"></h2>
+  <div id="reader-tags" class="topic-tags"></div>
+  <p id="reader-meta"></p>
+  <div class="reader-actions">
+    <a id="original" target="_blank" rel="noopener">Відкрити оригінал ↗</a>
+    <a id="download" download>Завантажити TXT ↓</a>
+    <button type="button" id="copy-link">Скопіювати посилання</button>
+  </div>
+  <article id="reader-text"></article>
+</dialog>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

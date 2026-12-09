@@ -1,0 +1,21 @@
+name = "ipk-nb"
+main = "src/worker.js"
+compatibility_date = "2025-09-01"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = ["/api/*"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "ipk-nb"
+# Після `npx wrangler d1 create ipk-nb` вставте сюди отриманий database_id
+database_id = "00000000-0000-0000-0000-000000000000"
+
+[vars]
+# Папка з оригіналами ІПК на Google Диску (посилання в боковій панелі сайту)
+DRIVE_FOLDER_URL = "https://drive.google.com/drive/folders/1dPw1CgnDIJBsqMbGN4EGfpyF4VRDOgOI"
+
+# Секрет ADMIN_TOKEN (для завантаження нових ІПК) задається командою:
+#   npx wrangler secret put ADMIN_TOKEN
