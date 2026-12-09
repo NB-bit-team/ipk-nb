@@ -1,4 +1,5 @@
 name = "ipk-nb"
+account_id = "6abf83de2681469c228938931fe9cd25"
 main = "src/worker.js"
 compatibility_date = "2025-09-01"
 
@@ -11,7 +12,7 @@ run_worker_first = ["/api/*"]
 binding = "DB"
 database_name = "ipk-nb"
 # Після `npx wrangler d1 create ipk-nb` вставте сюди отриманий database_id
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "2aad8153-ffee-42c3-81b6-c63195df34df"
 
 [vars]
 # Папка з оригіналами ІПК на Google Диску (посилання в боковій панелі сайту)
