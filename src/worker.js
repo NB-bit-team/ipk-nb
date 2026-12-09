@@ -129,7 +129,8 @@ async function getIpk(env, id) {
     status: r.status,
     court_case: r.court_case,
     topics: parseTopics(r.topics),
-    original_url: r.drive_url || (r.drive_id ? `https://drive.google.com/file/d/${r.drive_id}/view` : null),
+    // пряме завантаження Word-файлу з Диску (а не перегляд у браузері)
+    original_url: r.drive_id ? `https://drive.google.com/uc?export=download&id=${r.drive_id}` : null,
     txt_url: r.txt_drive_id ? `https://drive.google.com/file/d/${r.txt_drive_id}/view` : null,
     file_base: fileBase(r),
     text: await gunzip(r.text_gz),

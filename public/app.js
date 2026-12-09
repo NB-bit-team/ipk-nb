@@ -116,7 +116,8 @@ async function openIpk(id) {
   $('reader-tags').innerHTML = c.topics.map(t => `<span class="tag">${esc(t.name)}</span>`).join('');
   $('reader-meta').textContent = [c.authority, c.status, c.court_case ? 'Судова справа ' + c.court_case : '', 'ID реєстру ' + c.id].filter(Boolean).join(' · ');
   $('original').href = c.original_url || `https://drive.google.com/drive/search?q=${encodeURIComponent('id' + c.id)}`;
-  $('original').textContent = c.original_url ? 'Відкрити оригінал ↗' : 'Знайти оригінал на Диску ↗';
+  $('original').textContent = c.original_url ? 'Завантажити Word ↓' : 'Знайти оригінал на Диску ↗';
+  if (c.original_url) $('original').removeAttribute('target'); else $('original').target = '_blank';
   $('download').href = `/api/ipk/${c.id}.txt`;
   $('download').setAttribute('download', c.file_base + '.txt');
   $('reader-text').innerHTML = highlight(c.text, highlightRe());
