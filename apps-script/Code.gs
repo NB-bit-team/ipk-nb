@@ -89,17 +89,31 @@ function saveIpk_(req) {
   };
 }
 
-/** Список файлів ІПК у папці (порціями) — щоб сайт мав прямі посилання на оригінали. */
+/**
+ * Список файлів ІПК у папці «ІПК база» разом з підпапками (порціями) —
+ * щоб сайт мав прямі посилання на оригінали. token — стан обходу з попереднього виклику.
+ */
 function indexFolder_(token) {
   const started = Date.now();
-  const it = token ? DriveApp.continueFileIterator(token) : DriveApp.getFolderById(FOLDER_ID).getFiles();
+  const st = token ? JSON.parse(token) : { queue: [FOLDER_ID], files: null };
   const items = [];
-  while (it.hasNext() && Date.now() - started < 240000 && items.length < 5000) {
-    const f = it.next();
-    const name = f.getName();
-    if (/_id\d+(?: \(\d+\))?\.(docx|doc|rtf|txt|pdf)$/i.test(name)) items.push([name, f.getId(), f.getSize()]);
+  while (st.queue.length && Date.now() - started < 240000 && items.length < 5000) {
+    const folderId = st.queue[0];
+    if (!st.files) {
+      const subs = DriveApp.getFolderById(folderId).getFolders();
+      while (subs.hasNext()) st.queue.push(subs.next().getId());
+    }
+    const it = st.files ? DriveApp.continueFileIterator(st.files) : DriveApp.getFolderById(folderId).getFiles();
+    while (it.hasNext() && Date.now() - started < 240000 && items.length < 5000) {
+      const f = it.next();
+      const name = f.getName();
+      if (/_id\d+(?: \(\d+\))?\.(docx|doc|rtf|txt|pdf)$/i.test(name)) items.push([name, f.getId(), f.getSize()]);
+    }
+    if (it.hasNext()) { st.files = it.getContinuationToken(); break; }
+    st.files = null;
+    st.queue.shift();
   }
-  return { items: items, token: it.hasNext() ? it.getContinuationToken() : null };
+  return { items: items, token: st.queue.length ? JSON.stringify(st) : null };
 }
 
 function existing_(folder, name) {
